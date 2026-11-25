@@ -2,7 +2,7 @@ create table if not exists users (
     id serial primary key,
     name varchar(20) not null,
     email varchar(40) unique not null,
-    password text not null
+    hash text not null
 );
 
 create table if not exists images (

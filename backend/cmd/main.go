@@ -5,15 +5,17 @@ import (
 	"log"
 	"net/http"
 	"os"
-	"strconv"
-	"time"
 
+	"buma/internal/auth"
 	"buma/internal/cache"
+	"buma/internal/config"
 	"buma/internal/httphandler"
 	"buma/internal/image"
 	"buma/internal/postgres"
 	"buma/internal/s3repo"
+	"buma/internal/user"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/joho/godotenv"
 	"github.com/redis/go-redis/v9"
 )
@@ -21,6 +23,11 @@ import (
 func main() {
 	if err := godotenv.Load(); err != nil {
 		log.Println(err)
+	}
+
+	cfg, err := config.NewConfig()
+	if err != nil {
+		log.Fatal(err)
 	}
 
 	ctx := context.Background()
@@ -38,8 +45,7 @@ func main() {
 	})
 	defer redisClient.Close()
 
-	pgUrl := os.Getenv("PG_URL")
-	db, err := postgres.NewPostgresPool(ctx, pgUrl)
+	db, err := postgres.NewPostgresPool(ctx, cfg.DbUrl)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -49,31 +55,20 @@ func main() {
 
 	imageR := postgres.NewImageRepo(db)
 	imageS := image.NewImageService(imageR, s3rep)
-	imageH := httphandler.NewImageHandler(imageS)
 
-	r := http.NewServeMux()
+	jwtAuth := auth.NewJwtAuth(cfg.JwtSecret, cfg.JwtAccessTtl, cfg.JwtRefreshTtl)
+	userR := postgres.NewUserRepo(db)
+	userS := user.NewUserService(userR, jwtAuth)
 
-	r.HandleFunc("POST /api/upload", imageH.Upload)
-	r.HandleFunc("GET /api/my/images", imageH.GetImages)
-	r.HandleFunc("DELETE /api/images/{y}/{m}/{name}", imageH.DeleteImage)
+	r := chi.NewRouter()
 
-	r.HandleFunc("POST /test", func(w http.ResponseWriter, r *http.Request) {
-		sleep, err := strconv.Atoi(r.URL.Query().Get("s"))
-		if err != nil {
-			sleep = 2
-		}
-
-		time.Sleep(time.Duration(sleep) * time.Second)
-
-		w.WriteHeader(http.StatusAccepted)
-		w.Write([]byte(`{"status": "ok"}`))
-	})
+	r.Use(httphandler.LogMiddleware)
+	r.Mount("/api", httphandler.GetRoutes(userS, imageS, jwtAuth))
 
 	server := &http.Server{
 		Addr:    ":8081",
 		Handler: httphandler.Idempotency(cache.NewRedisCache(redisClient), r),
 	}
 
-	// log.Fatal(server.ListenAndServe())
-	log.Fatal(server.ListenAndServeTLS("cert.crt", "cert.pem"))
+	log.Fatal(server.ListenAndServe())
 }

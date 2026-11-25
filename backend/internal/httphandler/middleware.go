@@ -1,9 +1,13 @@
 package httphandler
 
 import (
+	"context"
+	"log"
 	"net/http"
+	"strings"
 	"time"
 
+	"buma/internal/auth"
 	"buma/internal/cache"
 )
 
@@ -62,4 +66,40 @@ func Idempotency(cache *cache.RedisCache, next http.Handler) http.Handler {
 			return
 		}
 	})
+}
+
+func LogMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		log.Println(r.Method, r.URL.Path)
+
+		next.ServeHTTP(w, r)
+	})
+}
+
+func JwtMiddleware(j *auth.JwtAuth) func(next http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			t := r.Header.Get("Authorization")
+			if t == "" {
+				httpError(w, errToken)
+				return
+			}
+
+			token := strings.TrimPrefix(t, "Bearer ")
+
+			claims, err := j.CheckToken(token)
+			if err != nil {
+				httpError(w, err)
+				return
+			}
+
+			if claims.Type != "access" {
+				httpError(w, errToken)
+				return
+			}
+
+			ctx := context.WithValue(r.Context(), "userId", claims.UserId)
+			next.ServeHTTP(w, r.WithContext(ctx))
+		})
+	}
 }

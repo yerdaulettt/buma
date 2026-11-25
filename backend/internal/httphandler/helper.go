@@ -10,6 +10,7 @@ import (
 var (
 	errContentType = errors.New("Incorrect content type")
 	errIdempotency = errors.New("Duplicate request")
+	errToken       = errors.New("Incorrect token")
 )
 
 func httpError(w http.ResponseWriter, err error) {

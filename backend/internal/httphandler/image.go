@@ -13,7 +13,7 @@ type imageHandler struct {
 	service image.ImageService
 }
 
-func NewImageHandler(s *image.ImageService) *imageHandler {
+func newImageHandler(s *image.ImageService) *imageHandler {
 	return &imageHandler{service: *s}
 }
 
