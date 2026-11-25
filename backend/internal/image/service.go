@@ -8,11 +8,11 @@ import (
 type imageRepository interface {
 	AddMetadata(ctx context.Context, userId int, imageType, key string) error
 	GetMetadata(ctx context.Context, userId int) ([]ImageMetadata, error)
-	DeleteMetadata(ctx context.Context, key string) error
+	DeleteImage(ctx context.Context, id int) (string, error)
 }
 
 type s3Repository interface {
-	PutObject(ctx context.Context, bucket, key string, object []byte) error
+	GetUploadUrl(ctx context.Context, bucket, key string, limit time.Duration) (string, error)
 	GetObjectUrl(ctx context.Context, bucket, key string, limit time.Duration) (string, error)
 	DeleteObject(ctx context.Context, bucket, key string) error
 }
@@ -26,20 +26,20 @@ func NewImageService(r imageRepository, s3Repo s3Repository) *ImageService {
 	return &ImageService{repo: r, s3Repo: s3Repo}
 }
 
-func (s *ImageService) Upload(ctx context.Context, bucket, imageType string, object []byte) error {
-	key := newS3Key(imageType)
+func (s *ImageService) UploadImage(ctx context.Context, userId int) (string, error) {
+	key := newS3Key()
 
-	err := s.s3Repo.PutObject(ctx, bucket, key, object)
+	upload, err := s.s3Repo.GetUploadUrl(ctx, "images", key, 5*time.Minute)
 	if err != nil {
-		return err
+		return "", err
 	}
 
-	err = s.repo.AddMetadata(ctx, 1, imageType, key)
+	err = s.repo.AddMetadata(ctx, userId, "png", key)
 	if err != nil {
-		return err
+		return "", err
 	}
 
-	return nil
+	return upload, nil
 }
 
 func (s *ImageService) GetImages(ctx context.Context, userId int) ([]ImageMetadata, error) {
@@ -60,13 +60,13 @@ func (s *ImageService) GetImages(ctx context.Context, userId int) ([]ImageMetada
 	return metadata, nil
 }
 
-func (s *ImageService) DeleteImage(ctx context.Context, bucket, key string) error {
-	err := s.s3Repo.DeleteObject(ctx, bucket, key)
+func (s *ImageService) DeleteImage(ctx context.Context, id int) error {
+	key, err := s.repo.DeleteImage(ctx, id)
 	if err != nil {
 		return err
 	}
 
-	err = s.repo.DeleteMetadata(ctx, key)
+	err = s.s3Repo.DeleteObject(ctx, "images", key)
 	if err != nil {
 		return err
 	}

@@ -51,13 +51,13 @@ func (r *imageRepo) GetMetadata(ctx context.Context, userId int) ([]image.ImageM
 	return mdata, nil
 }
 
-func (r *imageRepo) DeleteMetadata(ctx context.Context, key string) error {
-	query := "delete from images where s3_key = $1"
+func (r *imageRepo) DeleteImage(ctx context.Context, id int) (string, error) {
+	var key string
 
-	_, err := r.db.Exec(ctx, query, key)
+	err := r.db.QueryRow(ctx, "delete from images where id = $1 returning s3_key", id).Scan(&key)
 	if err != nil {
-		return err
+		return "", err
 	}
 
-	return nil
+	return key, nil
 }

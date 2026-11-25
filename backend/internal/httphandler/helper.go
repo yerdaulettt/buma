@@ -11,6 +11,8 @@ var (
 	errContentType = errors.New("Incorrect content type")
 	errIdempotency = errors.New("Duplicate request")
 	errToken       = errors.New("Incorrect token")
+	errUserId      = errors.New("Incorrect user id")
+	errId          = errors.New("Incorrect id")
 )
 
 func httpError(w http.ResponseWriter, err error) {

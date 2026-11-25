@@ -6,10 +6,10 @@ import (
 	"time"
 )
 
-func newS3Key(imageType string) string {
+func newS3Key() string {
 	t := time.Now()
 
-	key := fmt.Sprintf("%d/%d/%d.%s", t.Year(), int(t.Month()), rand.Int(), imageType)
+	key := fmt.Sprintf("%d/%d/%d", t.Year(), int(t.Month()), rand.Int())
 
 	return key
 }

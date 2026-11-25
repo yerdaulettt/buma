@@ -23,9 +23,9 @@ func GetRoutes(userS *user.UserService, imageS *image.ImageService, j *auth.JwtA
 
 	r.Group(func(r chi.Router) {
 		r.Use(JwtMiddleware(j))
-		r.HandleFunc("GET /api/upload", imageH.Upload)
-		r.HandleFunc("GET /api/my/images", imageH.GetImages)
-		r.HandleFunc("DELETE /api/images/{y}/{m}/{name}", imageH.DeleteImage)
+		r.HandleFunc("GET /upload", imageH.UploadImage)
+		r.HandleFunc("GET /my/images", imageH.GetImages)
+		r.HandleFunc("DELETE /images/{id}", imageH.DeleteImage)
 	})
 
 	return r
