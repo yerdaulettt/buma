@@ -26,6 +26,11 @@ func GetRoutes(userS *user.UserService, imageS *image.ImageService, j *auth.JwtA
 		r.HandleFunc("GET /upload", imageH.UploadImage)
 		r.HandleFunc("GET /my/images", imageH.GetImages)
 		r.HandleFunc("DELETE /images/{id}", imageH.DeleteImage)
+		r.HandleFunc("GET /my/albums", imageH.GetAlbums)
+		r.HandleFunc("GET /my/albums/{id}/images", imageH.GetAlbumImages)
+		r.HandleFunc("POST /my/albums", imageH.AddAlbum)
+		r.HandleFunc("PUT /my/albums/{id}/images", imageH.AddAlbumImages)
+		r.HandleFunc("DELETE /my/albums/{id}", imageH.DeleteAlbum)
 	})
 
 	return r

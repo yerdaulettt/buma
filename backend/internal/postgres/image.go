@@ -27,19 +27,19 @@ func (r *imageRepo) AddMetadata(ctx context.Context, userId int, imageType, key 
 	return nil
 }
 
-func (r *imageRepo) GetMetadata(ctx context.Context, userId int) ([]image.ImageMetadata, error) {
-	query := `select id, image_type, s3_key, added_at, user_id from images where user_id = $1`
+func (r *imageRepo) GetImages(ctx context.Context, userId, page, size int) ([]image.Image, error) {
+	query := `select id, image_type, s3_key, added_at, user_id from images where user_id = $1 limit $2 offset $3`
 
-	var mdata []image.ImageMetadata
+	var mdata []image.Image
 
-	rows, err := r.db.Query(ctx, query, userId)
+	rows, err := r.db.Query(ctx, query, userId, size, (page-1)*size)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
 	for rows.Next() {
-		var m image.ImageMetadata
+		var m image.Image
 
 		if err := rows.Scan(&m.Id, &m.Type, &m.Key, &m.AddedAt, &m.UserId); err != nil {
 			return nil, err
@@ -60,4 +60,79 @@ func (r *imageRepo) DeleteImage(ctx context.Context, id int) (string, error) {
 	}
 
 	return key, nil
+}
+
+func (r *imageRepo) GetAlbums(ctx context.Context, userId, page, size int) ([]image.Album, error) {
+	query := "select id, name, added_at from albums where user_id = $1 limit $2 offset $3"
+
+	rows, err := r.db.Query(ctx, query, userId, size, (page-1)*size)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var albums []image.Album
+	for rows.Next() {
+		var a image.Album
+
+		err = rows.Scan(&a.Id, &a.Name, &a.AddedAt)
+		if err != nil {
+			return nil, err
+		}
+
+		albums = append(albums, a)
+	}
+
+	return albums, nil
+}
+
+func (r *imageRepo) AddAlbum(ctx context.Context, userId int, name string) error {
+	_, err := r.db.Exec(ctx, "insert into albums (name, user_id) values ($1, $2)", name, userId)
+	if err != nil {
+		return err
+	}
+
+	return nil
+}
+
+func (r *imageRepo) AddAlbumImages(ctx context.Context, albomId, userId int, imageIds []int) error {
+	_, err := r.db.Exec(ctx, "update images set album_id = $1 where user_id = $2 and id = any($3)", albomId, userId, imageIds)
+	if err != nil {
+		return err
+	}
+
+	return nil
+}
+
+func (r *imageRepo) GetAlbumImages(ctx context.Context, albomId, userId, page, size int) ([]image.Image, error) {
+	q := "select id, image_type, s3_key, added_at, user_id, album_id from images where user_id = $1 and album_id = $2 limit $3 offset $4"
+
+	rows, err := r.db.Query(ctx, q, userId, albomId, size, (page-1)*size)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var images []image.Image
+	for rows.Next() {
+		var i image.Image
+
+		err = rows.Scan(&i.Id, &i.Type, &i.Key, &i.AddedAt, &i.UserId, &i.AlbomId)
+		if err != nil {
+			return nil, err
+		}
+
+		images = append(images, i)
+	}
+
+	return images, nil
+}
+
+func (r *imageRepo) DeleteAlbum(ctx context.Context, albumId, userId int) error {
+	_, err := r.db.Exec(ctx, "delete from albums where id = $1 and user_id = $2", albumId, userId)
+	if err != nil {
+		return err
+	}
+
+	return nil
 }
