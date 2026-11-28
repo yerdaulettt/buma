@@ -41,8 +41,10 @@ services:
       - "5433:5432"
     volumes:
       - "dbdata:/var/lib/postgresql/data"
-    env_file:
-      - .env
+    environment:
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME}
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
       interval: 10s
@@ -57,6 +59,7 @@ services:
         condition: service_healthy
     volumes:
       - "./backend/migrations:/migrations"
+      - "./scripts/init.sql:/migrations/4_init.up.sql"
     env_file:
       - .env
     command: ["-path", "/migrations", "-database", "${PG_URL}", "up"]
