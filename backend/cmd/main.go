@@ -45,19 +45,25 @@ func main() {
 	})
 	defer redisClient.Close()
 
-	db, err := postgres.NewPostgresPool(ctx, cfg.DbUrl)
+	writeDb, err := postgres.NewPostgresPool(ctx, cfg.WriteDbUrl)
 	if err != nil {
 		log.Fatal(err)
 	}
-	defer db.Close()
+	defer writeDb.Close()
+
+	readDb, err := postgres.NewPostgresPool(ctx, cfg.ReadDbUrl)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer readDb.Close()
 
 	s3rep := s3repo.NewS3Repository(client)
 
-	imageR := postgres.NewImageRepo(db)
+	imageR := postgres.NewImageRepo(writeDb, readDb)
 	imageS := image.NewImageService(imageR, s3rep)
 
 	jwtAuth := auth.NewJwtAuth(cfg.JwtSecret, cfg.JwtAccessTtl, cfg.JwtRefreshTtl)
-	userR := postgres.NewUserRepo(db)
+	userR := postgres.NewUserRepo(writeDb, readDb)
 	userS := user.NewUserService(userR, jwtAuth)
 
 	r := chi.NewRouter()

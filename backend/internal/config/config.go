@@ -8,7 +8,8 @@ import (
 )
 
 type cfg struct {
-	DbUrl         string
+	WriteDbUrl    string
+	ReadDbUrl     string
 	JwtSecret     []byte
 	JwtAccessTtl  time.Duration
 	JwtRefreshTtl time.Duration
@@ -18,7 +19,8 @@ func NewConfig() (cfg, error) {
 	dbUser := os.Getenv("DB_USER")
 	dbPassword := os.Getenv("DB_PASSWORD")
 	dbHost := getEnv("DB_HOST", "localhost")
-	dbPort := getEnv("DB_PORT", "5432")
+	writePort := getEnv("DB_WRITE_PORT", "5433")
+	readPort := getEnv("DB_READ_PORT", "5434")
 	dbName := getEnv("DB_NAME", "buma")
 	secret := os.Getenv("JWT_SECRET")
 
@@ -37,7 +39,8 @@ func NewConfig() (cfg, error) {
 	}
 
 	c := cfg{
-		DbUrl:         fmt.Sprintf("postgres://%s:%s@%s:%s/%s?sslmode=disable", dbUser, dbPassword, dbHost, dbPort, dbName),
+		WriteDbUrl:    fmt.Sprintf("postgres://%s:%s@%s:%s/%s?sslmode=disable", dbUser, dbPassword, dbHost, writePort, dbName),
+		ReadDbUrl:     fmt.Sprintf("postgres://%s:%s@%s:%s/%s?sslmode=disable", dbUser, dbPassword, dbHost, readPort, dbName),
 		JwtSecret:     []byte(secret),
 		JwtAccessTtl:  time.Duration(aTtl) * time.Minute,
 		JwtRefreshTtl: time.Duration(rTtl) * time.Hour,

@@ -9,17 +9,18 @@ import (
 )
 
 type imageRepo struct {
-	db *pgxpool.Pool
+	primary *pgxpool.Pool
+	replica *pgxpool.Pool
 }
 
-func NewImageRepo(db *pgxpool.Pool) *imageRepo {
-	return &imageRepo{db: db}
+func NewImageRepo(p, r *pgxpool.Pool) *imageRepo {
+	return &imageRepo{primary: p, replica: r}
 }
 
 func (r *imageRepo) AddMetadata(ctx context.Context, userId int, imageType, key string) error {
 	query := `insert into images (image_type, s3_key, user_id) values ($1, $2, $3)`
 
-	_, err := r.db.Exec(ctx, query, imageType, key, userId)
+	_, err := r.primary.Exec(ctx, query, imageType, key, userId)
 	if err != nil {
 		return err
 	}
@@ -32,7 +33,7 @@ func (r *imageRepo) GetImages(ctx context.Context, userId, page, size int) ([]im
 
 	var mdata []image.Image
 
-	rows, err := r.db.Query(ctx, query, userId, size, (page-1)*size)
+	rows, err := r.primary.Query(ctx, query, userId, size, (page-1)*size)
 	if err != nil {
 		return nil, err
 	}
@@ -54,7 +55,7 @@ func (r *imageRepo) GetImages(ctx context.Context, userId, page, size int) ([]im
 func (r *imageRepo) DeleteImage(ctx context.Context, id int) (string, error) {
 	var key string
 
-	err := r.db.QueryRow(ctx, "delete from images where id = $1 returning s3_key", id).Scan(&key)
+	err := r.primary.QueryRow(ctx, "delete from images where id = $1 returning s3_key", id).Scan(&key)
 	if err != nil {
 		return "", err
 	}
@@ -65,7 +66,7 @@ func (r *imageRepo) DeleteImage(ctx context.Context, id int) (string, error) {
 func (r *imageRepo) GetAlbums(ctx context.Context, userId, page, size int) ([]image.Album, error) {
 	query := "select id, name, added_at from albums where user_id = $1 limit $2 offset $3"
 
-	rows, err := r.db.Query(ctx, query, userId, size, (page-1)*size)
+	rows, err := r.primary.Query(ctx, query, userId, size, (page-1)*size)
 	if err != nil {
 		return nil, err
 	}
@@ -87,7 +88,7 @@ func (r *imageRepo) GetAlbums(ctx context.Context, userId, page, size int) ([]im
 }
 
 func (r *imageRepo) AddAlbum(ctx context.Context, userId int, name string) error {
-	_, err := r.db.Exec(ctx, "insert into albums (name, user_id) values ($1, $2)", name, userId)
+	_, err := r.primary.Exec(ctx, "insert into albums (name, user_id) values ($1, $2)", name, userId)
 	if err != nil {
 		return err
 	}
@@ -96,7 +97,7 @@ func (r *imageRepo) AddAlbum(ctx context.Context, userId int, name string) error
 }
 
 func (r *imageRepo) AddAlbumImages(ctx context.Context, albomId, userId int, imageIds []int) error {
-	_, err := r.db.Exec(ctx, "update images set album_id = $1 where user_id = $2 and id = any($3)", albomId, userId, imageIds)
+	_, err := r.primary.Exec(ctx, "update images set album_id = $1 where user_id = $2 and id = any($3)", albomId, userId, imageIds)
 	if err != nil {
 		return err
 	}
@@ -107,7 +108,7 @@ func (r *imageRepo) AddAlbumImages(ctx context.Context, albomId, userId int, ima
 func (r *imageRepo) GetAlbumImages(ctx context.Context, albomId, userId, page, size int) ([]image.Image, error) {
 	q := "select id, image_type, s3_key, added_at, user_id, album_id from images where user_id = $1 and album_id = $2 limit $3 offset $4"
 
-	rows, err := r.db.Query(ctx, q, userId, albomId, size, (page-1)*size)
+	rows, err := r.replica.Query(ctx, q, userId, albomId, size, (page-1)*size)
 	if err != nil {
 		return nil, err
 	}
@@ -129,7 +130,7 @@ func (r *imageRepo) GetAlbumImages(ctx context.Context, albomId, userId, page, s
 }
 
 func (r *imageRepo) DeleteAlbum(ctx context.Context, albumId, userId int) error {
-	_, err := r.db.Exec(ctx, "delete from albums where id = $1 and user_id = $2", albumId, userId)
+	_, err := r.primary.Exec(ctx, "delete from albums where id = $1 and user_id = $2", albumId, userId)
 	if err != nil {
 		return err
 	}

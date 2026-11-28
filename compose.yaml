@@ -19,7 +19,7 @@ services:
     env_file:
       - .env
     depends_on:
-      db:
+      primary:
         condition: service_healthy
 
   api-gateway:
@@ -34,13 +34,12 @@ services:
     ports:
       - "6380:6379"
 
-  db:
+  primary:
     image: postgres:17.9-alpine3.23
-    container_name: db
-    ports:
-      - "5433:5432"
+    container_name: primary
     volumes:
-      - "dbdata:/var/lib/postgresql/data"
+      - "primarydata:/var/lib/postgresql/data"
+      - "./scripts/primary.sh:/docker-entrypoint-initdb.d/primary.sh"
     environment:
       POSTGRES_USER: ${DB_USER}
       POSTGRES_PASSWORD: ${DB_PASSWORD}
@@ -52,10 +51,33 @@ services:
       timeout: 10s
       start_period: 30s
 
+  replica:
+    image: postgres:17.9-alpine3.23
+    volumes:
+      - "replicadata:/var/lib/postgresql/data"
+    environment:
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME}
+      PGPASSWORD: ${DB_PASSWORD}
+    command: |
+      sh -c "
+      pg_basebackup -h primary -p 5432 -U replica -D /var/lib/postgresql/data -Fp -Xs -R
+      docker-entrypoint.sh postgres"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
+      interval: 10s
+      retries: 3
+      timeout: 10s
+      start_period: 30s
+    depends_on:
+      primary:
+        condition: service_healthy
+
   migrate:
     image: migrate/migrate:v4.20.1
     depends_on:
-      db:
+      primary:
         condition: service_healthy
     volumes:
       - "./backend/migrations:/migrations"
@@ -64,6 +86,46 @@ services:
       - .env
     command: ["-path", "/migrations", "-database", "${PG_URL}", "up"]
 
+  pgbouncer1:
+    image: pgbouncer/pgbouncer:1.25.1
+    environment:
+      DATABASES_HOST: primary
+      DATABASES_USER: ${DB_USER}
+      DATABASES_PASSWORD: ${DB_PASSWORD}
+      DATABASES_DBNAME: ${DB_NAME}
+      DATABASES_POOL_MODE: transaction
+      DATABASES_POOL_SIZE: 20
+    depends_on:
+      primary:
+        condition: service_healthy
+
+  pgbouncer2:
+    image: pgbouncer/pgbouncer:1.25.1
+    environment:
+      DATABASES_HOST: replica
+      DATABASES_USER: ${DB_USER}
+      DATABASES_PASSWORD: ${DB_PASSWORD}
+      DATABASES_DBNAME: ${DB_NAME}
+      DATABASES_POOL_MODE: transaction
+      DATABASES_POOL_SIZE: 20
+    depends_on:
+      replica:
+        condition: service_healthy
+
+  haproxy:
+    image: haproxy:3.4.8-alpine
+    ports:
+      - "5433:5433"
+      - "5434:5434"
+    volumes:
+      - ./haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg
+    depends_on:
+      pgbouncer1:
+        condition: service_started
+      pgbouncer2:
+        condition: service_started
+
 volumes:
   s3data:
-  dbdata:
+  primarydata:
+  replicadata:
