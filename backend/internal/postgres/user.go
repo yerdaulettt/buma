@@ -11,18 +11,18 @@ import (
 )
 
 type userRepo struct {
-	primary *pgxpool.Pool
-	replica *pgxpool.Pool
+	primary *db
+	replica *db
 }
 
 func NewUserRepo(p, r *pgxpool.Pool) *userRepo {
-	return &userRepo{primary: p, replica: r}
+	return &userRepo{primary: newDB(p), replica: newDB(r)}
 }
 
 func (r *userRepo) GetEmailStatus(ctx context.Context, email string) (bool, error) {
 	var id int
 
-	err := r.replica.QueryRow(ctx, "select id from users where email = $1", email).Scan(&id)
+	err := r.replica.queryRow(ctx, "select id from users where email = $1", email).Scan(&id)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return true, nil
@@ -39,7 +39,7 @@ func (r *userRepo) GetEmailStatus(ctx context.Context, email string) (bool, erro
 }
 
 func (r *userRepo) Register(ctx context.Context, name, email, hash string) error {
-	_, err := r.primary.Exec(ctx, "insert into users (name, email, hash) values ($1, $2, $3)", name, email, hash)
+	_, err := r.primary.exec(ctx, "insert into users (name, email, hash) values ($1, $2, $3)", name, email, hash)
 	if err != nil {
 		return err
 	}
@@ -50,7 +50,7 @@ func (r *userRepo) Register(ctx context.Context, name, email, hash string) error
 func (r *userRepo) GetUser(ctx context.Context, email string) (user.UserCheck, error) {
 	var u user.UserCheck
 
-	err := r.replica.QueryRow(ctx, "select id, hash from users where email = $1", email).Scan(&u.Id, &u.Hash)
+	err := r.replica.queryRow(ctx, "select id, hash from users where email = $1", email).Scan(&u.Id, &u.Hash)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return user.UserCheck{}, user.ErrNotFound

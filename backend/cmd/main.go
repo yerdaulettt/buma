@@ -12,6 +12,7 @@ import (
 	"buma/internal/httphandler"
 	"buma/internal/image"
 	"buma/internal/postgres"
+	"buma/internal/rabbitmq"
 	"buma/internal/s3repo"
 	"buma/internal/user"
 
@@ -57,14 +58,34 @@ func main() {
 	}
 	defer readDb.Close()
 
+	worker := s3repo.NewWorker(writeDb, client)
+	go func() {
+		if err := worker.DeleteImage(ctx); err != nil {
+			log.Println(err)
+		}
+	}()
+
 	s3rep := s3repo.NewS3Repository(client)
+	cacheR := cache.NewRedisCache(redisClient)
 
 	imageR := postgres.NewImageRepo(writeDb, readDb)
-	imageS := image.NewImageService(imageR, s3rep)
+	imageS := image.NewImageService(imageR, s3rep, cacheR)
 
 	jwtAuth := auth.NewJwtAuth(cfg.JwtSecret, cfg.JwtAccessTtl, cfg.JwtRefreshTtl)
 	userR := postgres.NewUserRepo(writeDb, readDb)
 	userS := user.NewUserService(userR, jwtAuth)
+
+	mq, err := rabbitmq.NewConsumer(ctx, "amqp://guest:guest@localhost:5673", imageS)
+	if err != nil {
+		log.Println(err)
+	}
+	defer mq.Close(ctx)
+
+	go func() {
+		if err := mq.Start(ctx); err != nil {
+			log.Println(err)
+		}
+	}()
 
 	r := chi.NewRouter()
 
@@ -73,7 +94,7 @@ func main() {
 
 	server := &http.Server{
 		Addr:    ":8081",
-		Handler: httphandler.Idempotency(cache.NewRedisCache(redisClient), r),
+		Handler: httphandler.Idempotency(cacheR, r),
 	}
 
 	log.Fatal(server.ListenAndServe())
