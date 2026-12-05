@@ -6,9 +6,10 @@ import (
 )
 
 type imageRepository interface {
-	AddMetadata(ctx context.Context, userId int, imageType, key string) error
+	AddMetadata(ctx context.Context, userId int, key string) error
 	GetImages(ctx context.Context, userId, page, size int) ([]Image, error)
-	DeleteImage(ctx context.Context, id int) (string, error)
+	DeleteImage(ctx context.Context, id int) error
+	UpdateImage(ctx context.Context, key, imageType string) error
 	GetAlbums(ctx context.Context, userId, page, size int) ([]Album, error)
 	AddAlbum(ctx context.Context, userId int, name string) error
 	AddAlbumImages(ctx context.Context, albomId, userId int, imageIds []int) error
@@ -19,27 +20,32 @@ type imageRepository interface {
 type s3Repository interface {
 	GetUploadUrl(ctx context.Context, bucket, key string, limit time.Duration) (string, error)
 	GetObjectUrl(ctx context.Context, bucket, key string, limit time.Duration) (string, error)
-	DeleteObject(ctx context.Context, bucket, key string) error
+}
+
+type cacheRepository interface {
+	Get(ctx context.Context, key string) ([]byte, error)
+	Set(ctx context.Context, key string, data []byte, ttl time.Duration) error
 }
 
 type ImageService struct {
 	repo   imageRepository
 	s3Repo s3Repository
+	cache  cacheRepository
 }
 
-func NewImageService(r imageRepository, s3Repo s3Repository) *ImageService {
-	return &ImageService{repo: r, s3Repo: s3Repo}
+func NewImageService(r imageRepository, s3 s3Repository, c cacheRepository) *ImageService {
+	return &ImageService{repo: r, s3Repo: s3, cache: c}
 }
 
 func (s *ImageService) UploadImage(ctx context.Context, userId int) (string, error) {
 	key := newS3Key()
 
-	upload, err := s.s3Repo.GetUploadUrl(ctx, "images", key, 5*time.Minute)
+	err := s.repo.AddMetadata(ctx, userId, key)
 	if err != nil {
 		return "", err
 	}
 
-	err = s.repo.AddMetadata(ctx, userId, "png", key)
+	upload, err := s.s3Repo.GetUploadUrl(ctx, "images", key, 5*time.Minute)
 	if err != nil {
 		return "", err
 	}
@@ -70,13 +76,16 @@ func (s *ImageService) GetImages(ctx context.Context, userId, page, size int) ([
 }
 
 func (s *ImageService) DeleteImage(ctx context.Context, id int) error {
-	key, err := s.repo.DeleteImage(ctx, id)
+	err := s.repo.DeleteImage(ctx, id)
 	if err != nil {
 		return err
 	}
 
-	err = s.s3Repo.DeleteObject(ctx, "images", key)
-	if err != nil {
+	return nil
+}
+
+func (s *ImageService) UpdateImage(ctx context.Context, key, imageType string) error {
+	if err := s.repo.UpdateImage(ctx, key, imageType); err != nil {
 		return err
 	}
 

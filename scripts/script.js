@@ -30,7 +30,7 @@ export const options = {
 };
 
 export default function() {
-  const url = 'http://localhost:8081';
+  const url = 'http://localhost:8082';
 
   const body = JSON.stringify({
     "email": users[vu.idInTest - 1].email,
@@ -57,7 +57,7 @@ export default function() {
   check(res, { "status 200": (res) => res.status === 200 });
   sleep(1);
 
-  res = http.get(`${url}/api/my/images?page=3&size=20`, params);
+  res = http.get(`${url}/api/upload`, params);
   check(res, { "status 200": (res) => res.status === 200 });
   sleep(1);
 

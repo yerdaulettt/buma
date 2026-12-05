@@ -1,14 +1,43 @@
 services:
+  rabbit:
+    image: rabbitmq:4.3.5-management-alpine
+    ports:
+      - "5673:5672"
+      - "15673:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_running"]
+      interval: 10s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
   s3:
-    image: chrislusf/seaweedfs
+    image: rustfs/rustfs:1.0.7
     container_name: s3
     ports:
-      - "8334:8333"
-      - "12536:12535"
-    env_file:
-      - .env
+      - "9001:9000"
+      - "9002:9001"
+    environment:
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS}
+      RUSTFS_SECRET_KEY: ${S3_SECRET}
+      RUSTFS_NOTIFY_ENABLE: true
+      RUSTFS_NOTIFY_AMQP_ENABLE_PRIMARY: on
+      RUSTFS_NOTIFY_AMQP_URL_PRIMARY: amqp://guest:guest@rabbit:5672
+      RUSTFS_NOTIFY_AMQP_EXCHANGE_PRIMARY: s3
+      RUSTFS_NOTIFY_AMQP_ROUTING_KEY_PRIMARY: s3
+    post_start:
+      - command: |
+          sh -c "
+          if rc alias list | grep -q 'No'; then
+            rc alias set local http://localhost:9000 ${S3_ACCESS} ${S3_SECRET}
+            rc bucket create local/images
+            rc bucket event add local/images arn:rustfs:sqs:us-east-1:primary:amqp --event put,delete
+          fi"
     volumes:
-      - "s3data:/data"
+      - s3data:/data
+    depends_on:
+      rabbit:
+        condition: service_healthy
 
   backend:
     build:
@@ -20,6 +49,8 @@ services:
       - .env
     depends_on:
       primary:
+        condition: service_healthy
+      rabbit:
         condition: service_healthy
 
   api-gateway:
