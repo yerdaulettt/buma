@@ -18,8 +18,8 @@ services:
       - "9001:9000"
       - "9002:9001"
     environment:
-      RUSTFS_ACCESS_KEY: ${AWS_ACCESS_KEY_ID}
-      RUSTFS_SECRET_KEY: ${AWS_SECRET_ACCESS_KEY}
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS}
+      RUSTFS_SECRET_KEY: ${S3_SECRET}
       RUSTFS_NOTIFY_ENABLE: true
       RUSTFS_NOTIFY_AMQP_ENABLE_PRIMARY: on
       RUSTFS_NOTIFY_AMQP_URL_PRIMARY: amqp://guest:guest@rabbit:5672
@@ -29,10 +29,9 @@ services:
       - command: |
           sh -c "
           if rc alias list | grep -q 'No'; then
-            rc alias set local http://localhost:9000 ${AWS_ACCESS_KEY_ID} ${AWS_SECRET_ACCESS_KEY}
+            rc alias set local http://localhost:9000 ${S3_ACCESS} ${S3_SECRET}
             rc bucket create local/images
             rc bucket event add local/images arn:rustfs:sqs:us-east-1:primary:amqp --event put,delete
-            echo "AAAA"
           fi"
     volumes:
       - s3data:/data
@@ -50,6 +49,8 @@ services:
       - .env
     depends_on:
       primary:
+        condition: service_healthy
+      rabbit:
         condition: service_healthy
 
   api-gateway:

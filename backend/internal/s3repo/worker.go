@@ -4,17 +4,16 @@ import (
 	"context"
 	"time"
 
-	"github.com/aws/aws-sdk-go-v2/aws"
-	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/rhnvrm/simples3"
 )
 
 type worker struct {
 	db     *pgxpool.Pool
-	client *s3.Client
+	client *simples3.S3
 }
 
-func NewWorker(db *pgxpool.Pool, c *s3.Client) *worker {
+func NewWorker(db *pgxpool.Pool, c *simples3.S3) *worker {
 	return &worker{db: db, client: c}
 }
 
@@ -44,9 +43,9 @@ func (w *worker) DeleteImage(ctx context.Context) error {
 		}
 
 		for _, k := range keys {
-			param := &s3.DeleteObjectInput{Key: aws.String(k), Bucket: aws.String("images")}
+			param := simples3.DeleteInput{ObjectKey: k, Bucket: "images"}
 
-			_, err := w.client.DeleteObject(ctx, param)
+			err := w.client.FileDelete(param)
 			if err != nil {
 				return err
 			}

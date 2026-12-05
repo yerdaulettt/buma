@@ -33,10 +33,7 @@ func main() {
 
 	ctx := context.Background()
 
-	client, err := s3repo.NewS3Client(ctx)
-	if err != nil {
-		log.Fatal(err)
-	}
+	client := s3repo.NewS3Client(cfg.S3Access, cfg.S3Secret, cfg.S3Endpoint)
 
 	redisClient := redis.NewClient(&redis.Options{
 		Addr:     os.Getenv("REDIS_URL"),
@@ -75,7 +72,7 @@ func main() {
 	userR := postgres.NewUserRepo(writeDb, readDb)
 	userS := user.NewUserService(userR, jwtAuth)
 
-	mq, err := rabbitmq.NewConsumer(ctx, "amqp://guest:guest@localhost:5673", imageS)
+	mq, err := rabbitmq.NewConsumer(ctx, "amqp://guest:guest@rabbit:5672", imageS)
 	if err != nil {
 		log.Println(err)
 	}
